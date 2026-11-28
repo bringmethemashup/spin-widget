@@ -597,6 +597,37 @@ dialog::backdrop{background:rgba(4,6,10,.72);backdrop-filter:blur(3px)}
 #readyDlg .tchk{flex-direction:row;align-items:center;gap:10px;font-weight:600;font-size:14px}
 #readyDlg .tchk input{width:18px;height:18px}
 #readyDlg h3,#readyDlg .note{text-align:center}
+
+/* Saved timings, right under the search box */
+#savedBox{margin:0 0 14px;background:linear-gradient(165deg,rgba(255,210,31,.10),rgba(255,210,31,.03));border:1px solid rgba(255,210,31,.38);border-radius:14px;padding:10px}
+.svhead{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.svhead b{font-size:15px;color:#ffe27a}
+.svhead span{color:var(--muted);font-size:12.5px;flex:1}
+#savedList{display:flex;flex-direction:column;gap:6px}
+#savedBox.all #savedList{max-height:56vh;overflow:auto}
+.res .svstrip{height:7px;gap:1px;margin-top:5px}
+.res .svstrip i{border-radius:1px;min-width:1px}
+.svtag{display:inline-block;margin-top:4px;font-size:11px;font-weight:800;color:#ffe27a;border:1px solid rgba(255,210,31,.45);border-radius:999px;padding:1px 8px}
+
+/* A class that's live on another device */
+#liveBar{position:fixed;left:50%;transform:translateX(-50%);bottom:48px;z-index:25;width:min(560px,calc(100% - 20px));display:flex;gap:12px;align-items:center;justify-content:space-between;background:#13251a;border:1px solid #3ddc84;border-radius:13px;padding:10px 14px;box-shadow:var(--shadow-md)}
+#liveBar span{font-weight:700;min-width:0}
+#liveBar small{display:block;color:#a9c9b5;font-weight:500}
+#liveBar i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#3ddc84;margin-right:7px;animation:livepulse 1.4s ease-in-out infinite}
+@keyframes livepulse{50%{opacity:.25}}
+#joinDlg{border:1px solid #3ddc84;border-radius:18px;background:var(--panel);color:var(--text);padding:0;width:min(440px,94vw)}
+#joinDlg::backdrop{background:rgba(0,0,0,.7)}
+#joinDlg h3,#joinDlg .note{text-align:center}
+#joinDlg .newacts{justify-content:center;flex-wrap:wrap}
+#ride:not(.following) .followonly,#ride.following .hostonly{display:none!important}
+#followNote{position:absolute;left:12px;bottom:12px;z-index:8;background:rgba(8,12,20,.85);border:1px solid #3ddc84;color:#fff;border-radius:999px;padding:6px 13px;font-size:13px;font-weight:700;pointer-events:none}
+@media(max-width:700px){
+  #ride.following{grid-template-columns:1fr;grid-template-rows:minmax(0,26vh) minmax(0,1fr) auto}
+  #ride.following #cLook,#ride.following #cFull{display:none}
+  #ride.following #panel{grid-column:1;grid-row:2;border-left:0;overflow:auto}
+  #ride.following #classProgress{grid-column:1;grid-row:3}
+}
+@media(prefers-reduced-motion:reduce){#liveBar i{animation:none}}
 </style>
 </head>
 <body>
@@ -641,6 +672,10 @@ dialog::backdrop{background:rgba(4,6,10,.72);backdrop-filter:blur(3px)}
       <div class="row">
         <input id="q" type="search" placeholder="Song, artist, or mashup" aria-label="Search">
         <button class="btn" id="btnSearch">Search</button>
+      </div>
+      <div id="savedBox" hidden>
+        <div class="svhead"><b>&#9733; Saved timings</b><span id="savedCount"></span><button class="mini" id="savedMore" type="button">Show all</button></div>
+        <div id="savedList"></div>
       </div>
       <div id="results"></div>
       <div class="row">
@@ -712,6 +747,8 @@ dialog::backdrop{background:rgba(4,6,10,.72);backdrop-filter:blur(3px)}
   <div id="plNoMatch" hidden>No saved playlists match "<span id="plNoMatchQ"></span>".</div>
 </section>
 
+<div id="liveBar" hidden role="status"><span><i></i><b id="liveBarTitle">A class is live</b><small id="liveBarSub"></small></span><button class="btn primary spectrum" id="liveBarJoin" type="button">Join</button></div>
+
 <!-- ============ RIDE VIEW ============ -->
 <div id="savedBar" hidden role="status">
   <div class="sb-in">
@@ -779,7 +816,7 @@ dialog::backdrop{background:rgba(4,6,10,.72);backdrop-filter:blur(3px)}
     <p class="note">A simple screen for the instructor's phone: the workout type, the color to call and when it changes, what's next, the song's time left, and the next song. Scan this QR code with the phone's camera.</p>
     <div class="tqr" id="teachQr" aria-label="QR code for the teacher link"></div>
     <div class="tcode" id="teachCode" aria-label="Class code"></div>
-    <label class="tchk"><input type="checkbox" id="teachOn"> Share the class to the phone</label>
+    <label class="tchk"><input type="checkbox" id="teachOn"> Let the instructor's phone and other devices follow this class</label>
     <p class="note" id="teachStatus"></p>
     <div class="newacts">
       <button type="button" class="btn" id="teachNew" title="Makes a new code; the phone will need the new link">New code</button>
@@ -798,6 +835,17 @@ dialog::backdrop{background:rgba(4,6,10,.72);backdrop-filter:blur(3px)}
     <div class="newacts">
       <button type="button" class="btn" id="readyCancel">Cancel</button>
       <button type="button" class="btn primary spectrum" id="readyStart">Start class</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="joinDlg">
+  <div class="newform">
+    <h3>A class is already live</h3>
+    <p class="note" id="joinInfo"></p>
+    <p class="note">Do you want to join? This screen will follow its song, timer and colors. It starts muted and can't change the live class.</p>
+    <div class="newacts">
+      <button type="button" class="btn" id="joinNo">Not now</button>
+      <button type="button" class="btn primary spectrum" id="joinYes">Join class</button>
     </div>
   </div>
 </dialog>
@@ -821,7 +869,7 @@ dialog::backdrop{background:rgba(4,6,10,.72);backdrop-filter:blur(3px)}
     <div id="classProgressLabel"></div>
   </div>
   <button id="rideExit" title="Exit class" aria-label="Exit class">&times;</button>
-  <div id="stage"><div id="yt"></div><div class="np" id="npOverlay">
+  <div id="stage"><div id="followNote" class="followonly" role="status">Following the live class</div><div id="yt"></div><div class="np" id="npOverlay">
       <div class="nt" id="npTitle"></div>
       <div class="nm"><span id="npIdx"></span><span id="npClass"></span></div>
     </div><div id="cdLight" hidden aria-hidden="true"><span id="cdNum">5</span><em id="cdCue"></em></div><div id="mashupSaver" hidden>
@@ -867,19 +915,21 @@ dialog::backdrop{background:rgba(4,6,10,.72);backdrop-filter:blur(3px)}
     <div id="hw"><div id="hwInner"></div><div id="nowLine"><span>NOW</span></div></div>
     </div>
     <div class="controls">
-      <button class="btn" id="cPrev">Prev</button>
-      <button class="btn" id="cPlay">Pause</button>
-      <button class="btn" id="cNext">Next</button>
+      <button class="btn followonly" id="cSound">Sound off</button>
+      <button class="btn followonly" id="cLeave">Leave class</button>
+      <button class="btn hostonly" id="cPrev">Prev</button>
+      <button class="btn hostonly" id="cPlay">Pause</button>
+      <button class="btn hostonly" id="cNext">Next</button>
       <select class="btn" id="cLook" aria-label="Look ahead, in seconds — how far up the rolling bar shows what's coming">
         <option value="45">Look ahead 45s</option>
         <option value="90">Look ahead 90s</option>
         <option value="150">Look ahead 150s</option>
         <option value="240">Look ahead 240s</option>
       </select>
-      <button class="btn" id="cVidToggle" hidden>Show video</button>
-      <button class="btn" id="cTeach" title="Teacher view for the instructor's phone">Teacher view</button>
+      <button class="btn hostonly" id="cVidToggle" hidden>Show video</button>
+      <button class="btn hostonly" id="cTeach" title="Teacher view for the instructor's phone">Teacher view</button>
       <button class="btn" id="cFull">Full screen</button>
-      <button class="btn" id="cBack">Edit playlist</button>
+      <button class="btn hostonly" id="cBack">Edit playlist</button>
     </div>
   </aside>
 </section>
@@ -1620,10 +1670,175 @@ async function syncPlaylistsWithCloud(){
     if(changed && !$('#library').hidden) renderLibrary();
     if(changed && !$('#loadPlMenu').hidden) renderLoadMenu();
     if(draftRefreshed){ draftRefreshed = false; if(!$('#build').hidden) renderTracks(); }
-    if(results.every(Boolean)) syncStatus('ok');
+    const timingsOk = await syncTimings();
+    if(results.every(Boolean) && timingsOk) syncStatus('ok');
   } finally { syncBusy = false; }
 }
 let draftRefreshed = false;
+// ---------- saved timings library (synced across devices) ----------
+// Ian (2026-11-28): songs get reused, so a song's hand-set timing should be easy to find beside the
+// search box, on every device. One entry per song (YouTube id, or 'mashup:<catalogId>'), kept in
+// store.timings and mirrored to the `spin_timings` table. Which copy wins (the database applies the
+// same rule): a deliberate save (Remix it > Apply, or the workout-type picker) beats one merely
+// picked up from a playlist; between two picked-up ones a hand-drawn bar beats a preset style;
+// otherwise the newest wins. Entries survive their playlist being deleted.
+/*TIMING_START*/
+function timingCustom(e){ return !!(e && e.opts && e.opts.style==='custom'); }
+function timingBeats(a,b){
+  if(!b) return true;
+  if(!!a.explicit !== !!b.explicit) return !!a.explicit;
+  if(!a.explicit && timingCustom(a)!==timingCustom(b)) return timingCustom(a);
+  return (a.timedAt||0) > (b.timedAt||0);
+}
+function timingShape(e){ return JSON.stringify([e.opts, e.offsetManual?e.offset:null]); }
+function timingSnapshot(t, timedAt, explicit){
+  const e = {id:t.id, kind:t.kind||'youtube', title:t.title, channel:t.channel||'', thumb:t.thumb||'',
+    dur:Math.round(t.dur||0), durKnown:!!t.durKnown, bpm:t.bpm, bpmSrc:t.bpmSrc, genre:t.genre,
+    offset:t.offsetManual?(t.offset||0):0, offsetManual:!!t.offsetManual,
+    opts:JSON.parse(JSON.stringify(t.opts||{})), timedAt:timedAt||1, explicit:!!explicit};
+  if(e.kind==='mashup'){
+    e.catalogId = t.catalogId; e.audioLink = t.audioLink||null; e.videoId = t.videoId||null; e.key = t.key||'';
+    e.songs = ((t.mashupEntry&&t.mashupEntry.sourceSongs)||[]).map(s=>({title:s.title,artist:s.artist}));
+  }
+  return e;
+}
+// Puts a copy into the library if it should replace what's there. Returns true when it did.
+function timingMerge(lib, e){
+  const cur = lib[e.id];
+  if(!timingBeats(e,cur)) return false;
+  if(cur && !e.explicit && timingShape(cur)===timingShape(e)) return false;
+  lib[e.id] = e; return true;
+}
+// Everything already hand-timed in this browser: every saved playlist, the open draft, and the
+// older browser-only presets from before this library existed.
+function timingHarvest(lib, st){
+  const lists = (st.playlists||[]).slice().sort((a,b)=>(a.updatedAt||0)-(b.updatedAt||0))
+    .map(p=>({tracks:p.tracks||[], at:p.updatedAt||1}));
+  const open = (st.playlists||[]).find(p=>p.id===st.currentId);
+  lists.push({tracks:st.tracks||[], at:(open&&open.updatedAt)||1});
+  lists.forEach(l=>l.tracks.forEach(t=>{
+    if(t && t.id && t.manual && t.opts) timingMerge(lib, timingSnapshot(t, t.timedAt||l.at, !!t.timedAt));
+  }));
+  (st.timingPresets||[]).forEach(p=>{
+    if(!p || !p.id || lib[p.id] || !p.frac || !p.frac.length) return;
+    const mash = String(p.id).startsWith('mashup:');
+    const segs = p.frac.map(f=>({z:f.z, effect:f.effect||null, dur:Math.max(5,Math.round(f.frac*210))}));
+    lib[p.id] = {id:p.id, kind:mash?'mashup':'youtube', catalogId:mash?p.id.slice(7):undefined, title:p.name, channel:'',
+      thumb:mash?'':'https://i.ytimg.com/vi/'+p.id+'/mqdefault.jpg', dur:210, durKnown:false,
+      opts:{style:'custom', goal:'balanced', customSegs:segs}, timedAt:1, explicit:false};
+  });
+}
+/*TIMING_END*/
+const SPIN_TIM_URL = MASHUP_SUPABASE_URL+'/rest/v1/spin_timings';
+const SPIN_TIM_PUT = MASHUP_SUPABASE_URL+'/rest/v1/rpc/spin_timing_put';
+function timingLib(){ return store.timings || (store.timings = {}); }
+function persistQuiet(){ try{ localStorage.setItem('spinwidget:v1',JSON.stringify(store)); }catch(e){} }
+async function pushTimings(list){
+  for(let i=0;i<list.length;i+=50){
+    const r = await fetch(SPIN_TIM_PUT, {method:'POST', headers:Object.assign({},SPIN_SYNC_HEADERS,{'Content-Type':'application/json'}),
+      body:JSON.stringify({p_rows:list.slice(i,i+50)})});
+    if(!r.ok) throw new Error('timings push '+r.status+' '+(await r.text().catch(()=>'')).slice(0,160));
+  }
+}
+async function fetchTimings(){
+  const out = [];
+  for(let from=0;;from+=1000){
+    const r = await fetch(SPIN_TIM_URL+'?select=song_id,data&order=song_id&offset='+from+'&limit=1000', {headers:SPIN_SYNC_HEADERS});
+    if(!r.ok) throw new Error('timings fetch '+r.status);
+    const rows = await r.json(); out.push(...rows);
+    if(rows.length<1000) return out;
+  }
+}
+// Pull everyone's timings, add anything this browser knows that the cloud doesn't, push that back.
+async function syncTimings(){
+  try{
+    const lib = timingLib(), cloud = new Map();
+    for(const row of await fetchTimings()){ if(row.data && row.data.id) cloud.set(row.data.id,row.data); }
+    cloud.forEach((c,id)=>{ if(!lib[id] || !timingBeats(lib[id],c)) lib[id] = c; });
+    timingHarvest(lib, store);
+    const up = Object.values(lib).filter(e=>{ const c = cloud.get(e.id); return !c || timingBeats(e,c); });
+    persistQuiet(); renderSaved();
+    if(up.length) await pushTimings(up);
+    return true;
+  }catch(e){ console.warn('Saved timings sync failed — will retry', e); syncStatus('fail', String(e.message||e)); renderSaved(); return false; }
+}
+// Called when someone deliberately sets a song's timing.
+function rememberTiming(t){
+  if(!t || !t.id || !t.opts) return;
+  t.timedAt = Date.now();
+  const e = timingSnapshot(t, t.timedAt, true);
+  timingLib()[t.id] = e;
+  persistQuiet(); renderSaved();
+  pushTimings([e]).catch(err=>{ console.warn('timing push failed — next sync retries', err); syncStatus('fail', String(err.message||err)); });
+}
+
+// ---------- saved timings: the list beside search ----------
+var savedAll = false;
+function savedPlan(e){
+  const t = {dur:e.dur||210, bpm:e.bpm||120, offset:e.offset||0, offsetManual:!!e.offsetManual};
+  try{ return buildPlan(t, e.opts); }catch(err){ return null; }
+}
+function savedMiniStrip(e){
+  const p = savedPlan(e);
+  return p ? `<div class="strip svstrip">${stripHTML(p.segs,p.D,p.off)}</div>` : '';
+}
+function savedUsage(){
+  const used = new Map();
+  (store.playlists||[]).slice().sort((a,b)=>b.updatedAt-a.updatedAt).forEach(p=>(p.tracks||[]).forEach(t=>{
+    if(!used.has(t.id)) used.set(t.id,new Set()); used.get(t.id).add(p.name);
+  }));
+  return used;
+}
+function savedHay(e, names){
+  return [e.title, e.channel, ...(e.songs||[]).map(s=>(s.artist||'')+' '+(s.title||'')), ...(names||[])].join(' ').toLowerCase();
+}
+function renderSaved(){
+  const box = $('#savedBox'); if(!box) return;
+  const all = Object.values(timingLib());
+  const q = ($('#q').value||'').trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  const mine = findMode==='mashup' ? 'mashup' : 'youtube';
+  const used = savedUsage();
+  let list = all.filter(e=> words.length
+    ? (h=>words.every(w=>h.includes(w)))(savedHay(e, used.get(e.id)))
+    : e.kind===mine);
+  list.sort((a,b)=>((b.kind===mine)-(a.kind===mine)) || ((b.timedAt||0)-(a.timedAt||0)));
+  box.hidden = !list.length;
+  if(!list.length){ $('#savedList').innerHTML = ''; return; }
+  const cap = words.length ? 3 : 4, shown = savedAll ? list : list.slice(0,cap);
+  box.classList.toggle('all', savedAll);
+  const one = list.length===1;
+  $('#savedCount').textContent = words.length ? list.length+(one?' match':' matches') : list.length+(mine==='mashup' ? (one?' mashup':' mashups') : (one?' YouTube song':' YouTube songs'));
+  $('#savedMore').hidden = list.length<=cap;
+  $('#savedMore').textContent = savedAll ? 'Show less' : 'Show all '+list.length;
+  const inClass = new Set((store.tracks||[]).map(t=>t.id));
+  const top = $('#savedList').scrollTop;
+  $('#savedList').innerHTML = shown.map(e=>{
+    const names = [...(used.get(e.id)||[])];
+    const watch = e.kind==='youtube' ? e.id : e.videoId;
+    const style = styleLabel(e.opts) || STYLES[e.opts&&e.opts.style] || 'Custom';
+    const where = names.length ? ' &middot; in '+esc(names[0])+(names.length>1?' +'+(names.length-1):'') : '';
+    const has = inClass.has(e.id);
+    return `<div class="res" data-song="${esc(e.id)}"><img src="${esc(e.thumb||(e.kind==='youtube' ? 'https://i.ytimg.com/vi/'+e.id+'/mqdefault.jpg' : MASHUP_PLACEHOLDER))}" alt=""${watch?` data-watch="${esc(watch)}" title="Click to preview" style="cursor:pointer"`:''} loading="lazy"><div><div class="rt">${esc(e.title)}</div><div class="rc">${esc(style)}${e.durKnown?' &middot; '+fmt(e.dur):''}${where}</div>${savedMiniStrip(e)}</div><button class="btn" type="button" data-addsaved="${esc(e.id)}"${has?' disabled':''}>${has?'In class':'Add'}</button></div>`;
+  }).join('');
+  $('#savedList').scrollTop = top;
+}
+// The tag under a search result that already has a timing.
+function savedTag(id){ return timingLib()[id] ? '<span class="svtag">&#9733; Saved timing &mdash; loads when added</span>' : ''; }
+async function addSaved(id){
+  const e = timingLib()[id]; if(!e) return;
+  let t;
+  if(e.kind==='mashup'){
+    const cat = await loadMashupCatalog().catch(()=>[]);
+    const entry = cat.find(x=>'mashup:'+x.id===id) || {id:e.catalogId||id.slice(7), displayTitle:e.title, mashupArtist:e.channel, sourceSongs:e.songs||[],
+      audio:{publicLink:e.audioLink}, video:e.videoId?{sourceId:e.videoId}:null, tempo:e.bpmSrc==='library'?e.bpm:null, key:e.key};
+    t = makeMashupTrack(entry);
+  } else {
+    t = makeTrack({id:e.id, title:e.title, channel:e.channel, dur:e.durKnown?e.dur:0, thumb:e.thumb||undefined});
+  }
+  store.tracks.push(t); autoPlanClass(store.tracks); save(); renderTracks();
+  toast('Added with your saved timing.');
+}
+
 function mashupLabel(entry){
   return (entry.sourceSongs && entry.sourceSongs.length) ? entry.sourceSongs.map(s=>s.artist+' – '+s.title).join(' x ') : (entry.displayTitle||'');
 }
@@ -2109,7 +2324,7 @@ function makeTrack(m){
   const o = quickPick(t,'balanced',0);
   t.opts = o; t.plan = buildPlan(t,o);
   applySavedTimingIfAny(t);
-  const hit = bpmCache[t.id]; if(hit && hit.bpm){ t.bpm = clamp(hit.bpm,60,200); t.bpmSrc = hit.src==='analyzed'?'analyzed':'lookup'; if(hit.key) t.key = hit.key; t.plan = buildPlan(t,t.opts); }
+  const hit = bpmCache[t.id]; if(hit && hit.bpm && t.bpmSrc!=='manual'){ t.bpm = clamp(hit.bpm,60,200); t.bpmSrc = hit.src==='analyzed'?'analyzed':'lookup'; if(hit.key) t.key = hit.key; t.plan = buildPlan(t,t.opts); }
   setTimeout(()=>enrichBpm(t),0);
   return t;
 }
@@ -2695,7 +2910,7 @@ async function importYouTubePlaylist(ytPlId){
     toast('Could not import that playlist: '+(e.message||'try again'));
   }
 }
-let findMode = 'youtube';
+var findMode = 'youtube';
 function setFindMode(mode){
   findMode = mode;
   $('#modeYT').classList.toggle('primary', mode==='youtube');
@@ -2704,6 +2919,7 @@ function setFindMode(mode){
   syncSetupVis();
   if(mode==='mashup' && !$('#q').value.trim()) showMashupRecent();
   else $('#results').innerHTML = '';
+  savedAll = false; renderSaved();
 }
 $('#modeYT').onclick = ()=>setFindMode('youtube');
 $('#modeMash').onclick = ()=>setFindMode('mashup');
@@ -2725,7 +2941,7 @@ function renderMashupResults(list, headNote){
     const vid = e.video && e.video.sourceId;
     const thumbSrc = vid ? ('https://i.ytimg.com/vi/'+vid+'/mqdefault.jpg') : MASHUP_PLACEHOLDER;
     const watch = vid ? ` data-watch="${esc(vid)}" title="Click to preview before adding" style="cursor:pointer"` : '';
-    return `<div class="res"><img src="${esc(thumbSrc)}" alt=""${watch} loading="lazy"><div><div class="rt">${esc(e.displayTitle||label)}</div><div class="rc">${esc(label)}</div>${date?`<div class="rd">Uploaded ${esc(date)}</div>`:''}</div><button class="btn" data-addmash="${i}">Add</button></div>`;
+    return `<div class="res"><img src="${esc(thumbSrc)}" alt=""${watch} loading="lazy"><div><div class="rt">${esc(e.displayTitle||label)}</div><div class="rc">${esc(label)}</div>${date?`<div class="rd">Uploaded ${esc(date)}</div>`:''}${savedTag('mashup:'+e.id)}</div><button class="btn" data-addmash="${i}">Add</button></div>`;
   }).join('');
 }
 async function showMashupRecent(){
@@ -2751,7 +2967,12 @@ async function doSearchMashup(){
     box.innerHTML = '<p class="note err">'+esc(e.message)+'</p>';
   }
 }
-$('#q').addEventListener('input', ()=>{ if(findMode==='mashup' && !$('#q').value.trim()) showMashupRecent(); });
+$('#q').addEventListener('input', ()=>{ savedAll = false; renderSaved(); if(findMode==='mashup' && !$('#q').value.trim()) showMashupRecent(); });
+$('#savedMore').onclick = ()=>{ savedAll = !savedAll; renderSaved(); };
+$('#savedList').addEventListener('click',e=>{
+  const w = e.target.closest('[data-watch]'); if(w){ openPreview(w.dataset.watch); return; }
+  const b = e.target.closest('[data-addsaved]'); if(b){ b.disabled = true; addSaved(b.dataset.addsaved); }
+});
 
 let lastResults = [];
 // Once a key has really returned results there is no reason to keep the setup
@@ -2783,7 +3004,7 @@ async function doSearch(){
     lastResults = await apiVideos(ids);
     if(!store.keyOK){ store.keyOK = true; save(); }
     setupForced = false; syncSetupVis();
-    box.innerHTML = lastResults.map((v,i)=>`<div class="res"><img src="${esc(v.thumb)}" alt="" data-watch="${esc(v.id)}" title="Click to preview before adding" style="cursor:pointer" loading="lazy"><div><div class="rt">${esc(v.title)}</div><div class="rc">${esc(v.channel)}, ${fmt(v.dur)}</div></div><button class="btn" data-add="${i}">Add</button></div>`).join('');
+    box.innerHTML = lastResults.map((v,i)=>`<div class="res"><img src="${esc(v.thumb)}" alt="" data-watch="${esc(v.id)}" title="Click to preview before adding" style="cursor:pointer" loading="lazy"><div><div class="rt">${esc(v.title)}</div><div class="rc">${esc(v.channel)}, ${fmt(v.dur)}</div>${savedTag(v.id)}</div><button class="btn" data-add="${i}">Add</button></div>`).join('');
   }catch(e){
     // A key that has stopped working should put its setup steps back on screen.
     if(/key|quota|forbidden|denied/i.test(e.message||'')){ store.keyOK = false; save(); setupForced = true; syncSetupVis(); $('#settings').open = true; }
@@ -2889,6 +3110,7 @@ function renderTracks(){
   // so it never sits disabled the way the other list-editing actions do until there's
   // something to act on.
   $('#btnStart').disabled = !ts.length; $('#btnRank').disabled = ts.length<2; $('#btnArc').disabled = ts.length<3;
+  renderSaved();
   if(recsOpen) showRecs();   // suggestions track the class as it changes
 }
 const byUid = uid => tracks().find(t=>t.uid===+uid);
@@ -2921,7 +3143,7 @@ $('#tracks').addEventListener('click',e=>{
       const [w,r] = shapes[t.qb % shapes.length];
       o.workSec = w; o.restSec = r;
     }
-    t.opts = o; t.manual = true; rebuild(t);
+    t.opts = o; t.manual = true; delete t.timedAt; rebuild(t);
   }
   // Item 27 (redone per Ian): one button, not two — "Remix it" just opens the dialog on
   // whatever style the song already has. The bar inside is directly editable for every
@@ -3697,55 +3919,52 @@ $('#fResetCustom').onclick = ()=>{
 // total duration) so a shape built on a 3:40 song can be dropped onto a 4:15 song and still
 // land proportionally in the same places. Lives in store.timingPresets (localStorage, local
 // to this browser — not the Supabase-backed playlist sync).
-function autoSaveTiming(id, title, segs){
-  if(!segs.length) return;
-  const total = segs.reduce((a,s)=>a+s.dur,0) || 1;
-  const frac = segs.map(s=>({z:s.z, effect:s.effect||null, frac:s.dur/total}));
-  // Re-saving the same song's timing just updates its existing entry in place, rather than
-  // piling up duplicates every time that song gets tweaked and re-applied.
-  store.timingPresets = store.timingPresets.filter(p=>p.id!==id && p.name!==title);
-  store.timingPresets.push({id, name:title, frac});
-  save();
-  refreshTimingPresetList();
-}
-// Applies a saved shape to a freshly-made track object, in place — used right at creation
-// time (makeTrack/makeMashupTrack) so a song that's been hand-timed before comes in already
-// timed, with no dropdown to hunt through.
+// Applies a saved timing to a freshly-made track, in place — used right at creation time
+// (makeTrack/makeMashupTrack) so a song that's been timed before comes in already timed.
 function applySavedTimingIfAny(t){
-  const preset = (store.timingPresets||[]).find(p=>p.id===t.id);
-  if(!preset || !preset.frac.length) return false;
-  const total = t.dur || 210;
-  const segs = preset.frac.map(f=>({z:f.z, effect:f.effect||null, dur:Math.max(5,Math.round(f.frac*total))}));
-  const drift = total - segs.reduce((a,s)=>a+s.dur,0);
-  segs[segs.length-1].dur = Math.max(5, segs[segs.length-1].dur + drift);
-  t.opts = {style:'custom', goal:'balanced', customSegs:segs, customBase:t.opts && t.opts.style!=='custom' ? t.opts.style : null};
-  t.manual = true;
+  const e = timingLib()[t.id]; if(!e || !e.opts) return false;
+  if(!t.durKnown && e.durKnown && e.dur){ t.dur = e.dur; t.durKnown = true; }
+  const o = JSON.parse(JSON.stringify(e.opts));
+  if(o.style==='custom' && Array.isArray(o.customSegs) && o.customSegs.length){
+    // a different upload length: keep every change at the same proportional point
+    const total = t.dur || 210, was = o.customSegs.reduce((a,s)=>a+(+s.dur||0),0) || 1;
+    if(Math.abs(total-was)>1){
+      o.customSegs = o.customSegs.map(s=>Object.assign({},s,{dur:Math.max(5,Math.round(s.dur/was*total))}));
+      const drift = total - o.customSegs.reduce((a,s)=>a+s.dur,0), last = o.customSegs[o.customSegs.length-1];
+      last.dur = Math.max(5, last.dur+drift);
+    }
+  }
+  if(e.offsetManual){ t.offset = e.offset; t.offsetManual = true; }
+  if(e.bpm && (e.bpmSrc==='manual' || (t.bpmSrc==='guess' && e.bpmSrc && e.bpmSrc!=='guess'))){ t.bpm = e.bpm; t.bpmSrc = e.bpmSrc; }
+  t.opts = o; t.manual = true;
+  if(e.explicit) t.timedAt = e.timedAt;
   t.plan = buildPlan(t, t.opts);
   return true;
 }
+// The "Load saved timing" dropdown in Remix it: borrow any saved bar's shape for this song.
 function refreshTimingPresetList(){
   const sel = $('#fLoadTiming');
-  const cur = sel.value;
   sel.innerHTML = '<option value="">Load saved timing…</option>' +
-    store.timingPresets.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join('');
-  sel.value = store.timingPresets[+cur] ? cur : '';
+    Object.values(timingLib()).filter(e=>timingCustom(e) && (e.opts.customSegs||[]).length)
+      .sort((a,b)=>String(a.title).localeCompare(String(b.title)))
+      .map(e=>`<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('');
+  sel.value = '';
 }
-$('#fLoadTiming').onchange = e=>{
-  const i = +e.target.value;
-  const preset = store.timingPresets[i];
-  e.target.value = '';
+$('#fLoadTiming').onchange = ev=>{
+  const preset = timingLib()[ev.target.value];
+  ev.target.value = '';
   if(!preset) return;
   const segs = fsEnsureCustom();
-  const total = fsTotalSec();
+  const total = fsTotalSec(), shape = preset.opts.customSegs, was = shape.reduce((a,s)=>a+s.dur,0) || 1;
   segs.length = 0;
-  preset.frac.forEach(f=>segs.push({z:f.z, effect:f.effect||null, dur:Math.max(5, Math.round(f.frac*total))}));
+  shape.forEach(f=>segs.push({z:f.z, effect:f.effect||null, dur:Math.max(5, Math.round(f.dur/was*total))}));
   // rounding can drift the sum off the song's real total by a second or two — true it up on
   // the last block so the bar always adds to exactly the song length.
   const drift = total - segs.reduce((a,s)=>a+s.dur,0);
   if(segs.length) segs[segs.length-1].dur = Math.max(5, segs[segs.length-1].dur + drift);
   customBase = customBase || origStyle;
   syncDialog();
-  toast('Applied "'+preset.name+'" — drag/recolor from here if it needs a tweak.');
+  toast('Applied "'+preset.title+'" — drag/recolor from here if it needs a tweak.');
 };
 
 // ===== item 27 follow-up: listen/watch inline while placing boundaries =====
@@ -3920,9 +4139,8 @@ $('#fApply').onclick = ()=>{
   const {temp,o} = dialogState();
   if(+$('#fBpm').value !== dT.bpm) dT.bpmSrc = 'manual';
   if(!wrTouched){ delete o.workSec; delete o.restSec; }
-  if(o.style==='custom') autoSaveTiming(dT.id, dT.title, o.customSegs||[]);
   dT.bpm = temp.bpm; dT.offset = temp.offset; dT.dur = temp.dur; dT.durKnown = true;
-  dT.opts = o; dT.manual = true; rebuild(dT); dlg.close(); dT = null; save(); renderTracks();
+  dT.opts = o; dT.manual = true; rebuild(dT); rememberTiming(dT); dlg.close(); dT = null; save(); renderTracks();
 };
 
 // ---------- mashup audio playback (ported/trimmed from Bring Me The Mashup: js/player.js) ----------
@@ -3938,11 +4156,11 @@ function ensureMashupAudio(){
   mashupAudio.preload = 'metadata';
   mashupAudio.addEventListener('loadedmetadata', ()=>{
     const t = tracks()[cur];
-    if(t && t.kind==='mashup' && mashupAudio.duration>0 && Math.abs(mashupAudio.duration-t.dur)>1.5){
+    if(!follow && t && t.kind==='mashup' && mashupAudio.duration>0 && Math.abs(mashupAudio.duration-t.dur)>1.5){
       t.dur = Math.round(mashupAudio.duration); t.durKnown = true; rebuild(t); save(); layoutHighway(); buildClassProgressBar(); buildSongProgressBar(t);
     }
   });
-  mashupAudio.addEventListener('ended', ()=>{ if(!videoMode) nextTrack(); });
+  mashupAudio.addEventListener('ended', ()=>{ if(!videoMode && !follow) nextTrack(); });
   mashupAudio.addEventListener('error', ()=>{
     const t = tracks()[cur];
     if(t && t.kind==='mashup' && t.audioLink) invalidatePcloud(t.audioLink);
@@ -3993,6 +4211,8 @@ async function playMashupAudio(t, stage){
 }
 
 // ---------- ride view ----------
+let follow = null;       // set while this screen is following a class that's live on another device
+let liveSid = '';        // identifies the class THIS tab is running
 let player = null, ytOK = false, cur = -1, anchor = {t:0,at:0}, lastIdx = -2, raf = 0, ended = false;
 let adActive = false, adSince = 0, adHoldT = 0;
 const adIgnore = new Set();   // songs where an "ad" lasted implausibly long: treated as a false alarm for the rest of the class
@@ -4122,6 +4342,7 @@ function flashArrivedColor(name){
 
 function showRide(){
   $('#build').hidden = true; $('#ride').hidden = false;
+  $('#liveBar').hidden = true;
   buildZoneKey();
   if(!raf) raf = requestAnimationFrame(frame);
 }
@@ -4135,16 +4356,18 @@ function buildZoneKey(){
     `<span class="zk" data-zk="${i}" style="--zk:${z.color}"><i></i>${z.name}</span>`
   ).join('') + `<span class="zk" data-zk="race" style="--zk:linear-gradient(90deg,#2f7dff,#8bdb1f,#ffd21f,#ff3b3b)"><i></i>Race</span>`;
 }
-function createSharedPlayer(videoId){
+function createSharedPlayer(videoId, startAt){
   player = new YT.Player('yt',{host:YT_HOST,width:'100%',height:'100%',videoId,
-    playerVars:{autoplay:1,controls:1,rel:0,fs:0,playsinline:1,iv_load_policy:3,modestbranding:1,cc_load_policy:0,cc_lang_pref:'',hl:'en'},
-    events:{onReady:()=>{ ytOK = true; try{ player.unloadModule('captions'); player.unloadModule('cc'); player.setOption('captions','track',{}); }catch(e){} },
-      onStateChange:ev=>{ if(ev.data===0) nextTrack(); syncPlayBtn(ev.data); if(ev.data===1){ try{ player.unloadModule('captions'); player.setOption('captions','track',{}); }catch(e){} } },
-      onError:()=>{ const bt = tracks()[cur]; toast('"'+(bt?bt.title:'That video')+'" will not play here (embedding blocked). Skipping.'); setTimeout(nextTrack,1200); }}});
+    playerVars:{start:Math.floor(startAt||0),mute:(follow && !follow.sound)?1:0,autoplay:1,controls:1,rel:0,fs:0,playsinline:1,iv_load_policy:3,modestbranding:1,cc_load_policy:0,cc_lang_pref:'',hl:'en'},
+    events:{onReady:()=>{ ytOK = true; if(follow && !follow.sound){ try{ player.mute(); }catch(e){} } try{ player.unloadModule('captions'); player.unloadModule('cc'); player.setOption('captions','track',{}); }catch(e){} },
+      onStateChange:ev=>{ if(ev.data===0 && !follow) nextTrack(); syncPlayBtn(ev.data); if(ev.data===1){ try{ player.unloadModule('captions'); player.setOption('captions','track',{}); }catch(e){} } },
+      onError:()=>{ const bt = tracks()[cur]; if(follow){ toast('This video will not play on this screen. Colors and timer still follow the class.'); return; } toast('"'+(bt?bt.title:'That video')+'" will not play here (embedding blocked). Skipping.'); setTimeout(nextTrack,1200); }}});
 }
 async function startClass(from){
   const ts = tracks(); if(!ts.length) return;
   showRide();
+  liveSid = liveRandCode()+Date.now().toString(36); liveLast = null;
+  if(player){ try{ player.unMute(); }catch(e){} }
   cur = clamp(from||0,0,ts.length-1); ended = false;
   zoneTime = {}; statsLastAt = null; statsShown = false; zoneKeyShown = undefined;
   buildClassProgressBar();
@@ -4239,19 +4462,24 @@ async function goToCurrent(){
   setText('bpmV',String(cadenceFromBpm(t.bpm)));
   $('#pulse').style.setProperty('--beat',(60/t.bpm).toFixed(3)+'s');
   setText('wType', workoutTypeText(t));
+  if(follow){ layoutHighway(); buildSongProgressBar(t); }
 
   if(t.kind==='mashup'){
     if(player){ try{ player.pauseVideo(); }catch(e){} }
     $('#yt').hidden = true;
     $('#cVidToggle').hidden = !t.videoId; $('#cVidToggle').textContent = 'Show video';
     MashupSaver.show(t.mashupEntry || {displayTitle:t.title, mashupArtist:t.channel});
-    await playMashupAudio(t);
+    if(!follow) await playMashupAudio(t);
+    else if(follow.sound) playMashupAudio(t);
+    else if(mashupAudio) mashupAudio.pause();
   } else {
     if(mashupAudio) mashupAudio.pause();
     MashupSaver.hide(); $('#yt').hidden = false; $('#cVidToggle').hidden = true;
     await loadYT();
-    if(!player) createSharedPlayer(t.id);
-    else { ytOK = true; player.loadVideoById({videoId:t.id,startSeconds:0}); }
+    if(tracks()[cur]!==t) return;
+    const startAt = follow ? followTime() : 0;
+    if(!player) createSharedPlayer(t.id, startAt);
+    else { ytOK = true; player.loadVideoById({videoId:t.id,startSeconds:startAt}); }
   }
   layoutHighway();
   buildSongProgressBar(t);
@@ -4275,6 +4503,7 @@ function prevTrack(){
 }
 function syncPlayBtn(st){ $('#cPlay').textContent = st===1 ? 'Pause' : 'Play'; }
 function workoutTypeText(t){
+  if(t.wText!=null) return t.wText;
   const p = t.plan; if(!p) return '';
   const label = styleLabel(t.opts) || STYLES[p.style] || '';
   if(p.style==='interval' && t.opts && t.opts.workSec) return label+' · '+t.opts.workSec+'s on / '+t.opts.restSec+'s off';
@@ -4318,11 +4547,13 @@ function frame(){
   if($('#ride').hidden || cur<0) return;
   const t = tracks()[cur]; if(!t || !t.plan) return;
   const usingAudio = t.kind==='mashup' && !videoMode;
-  if(usingAudio && !mashupAudio) return;
-  if(!usingAudio && (!player || !ytOK)) return;
+  if(!follow && usingAudio && !mashupAudio) return;
+  if(!follow && !usingAudio && (!player || !ytOK)) return;
 
   let pt = 0, playingNow = false, adNow = false;
-  if(usingAudio){
+  if(follow){
+    pt = followTime(); playingNow = !!(follow.base && follow.base.playing);
+  } else if(usingAudio){
     pt = mashupAudio.currentTime||0; playingNow = !mashupAudio.paused;
     if(adActive) adTrack(t,false);
   } else {
@@ -4334,16 +4565,17 @@ function frame(){
     playingNow = st===1;
   }
   // During an ad: hold the song clock where it was, so colors and countdown wait for the real song.
-  if(adNow){ pt = adHoldT; playingNow = false; } else if(!usingAudio) adHoldT = pt;
+  if(adNow){ pt = adHoldT; playingNow = false; } else if(!usingAudio && !follow) adHoldT = pt;
   const now = performance.now();
   let time;
-  if(playingNow){
+  if(follow){ time = pt; followSlave(t, time, playingNow, now); }
+  else if(playingNow){
     const pred = anchor.t + (now-anchor.at)/1000;
     if(Math.abs(pred-pt)>0.35){ anchor = {t:pt,at:now}; time = pt; } else time = pred;
   } else { anchor = {t:pt,at:now}; time = pt; }
   liveTick(time, playingNow);   // Teacher view relay (no-op unless sharing is on)
 
-  if(!usingAudio && t.kind==='youtube' && !t._checked && playingNow && !adActive){
+  if(!follow && !usingAudio && t.kind==='youtube' && !t._checked && playingNow && !adActive){
     t._checked = true;
     let d = 0; try{ d = player.getDuration(); }catch(e){}
     if(d>0 && Math.abs(d-t.dur)>1.5){ t.dur = Math.round(d); rebuild(t); save(); layoutHighway(); buildClassProgressBar(); buildSongProgressBar(t); }
@@ -4443,7 +4675,7 @@ function frame(){
         // Ian, 2026-10-06: not "finishing this song" — say what's coming: next song, its workout
         // type, and the color you start in (the white intro if the song has one).
         const startSeg = (nt.plan.off>0) ? {z:0} : nt.plan.segs[0];
-        const typeName = styleLabel(nt.opts) || STYLES[nt.plan.style] || 'Next song';
+        const typeName = nt.wName || styleLabel(nt.opts) || STYLES[nt.plan.style] || 'Next song';
         ctext = 'Next song: '+typeName+' \u00b7 start '+nextLabel(startSeg);
         callout.querySelector('.sw').style.background = ZONES[startSeg.z].color;
       } else if(nt) ctext = 'Next song';
@@ -4523,10 +4755,10 @@ function showClassStats(){
 $('#statsDone').onclick = ()=>{ $('#statsDlg').close(); exitRide(); };
 
 $('#btnStart').onclick = ()=>{ ensureDraftPlaylist(); activeList = null; activeOrigin = 'build'; clearTheme(); readyThenStart(()=>startClass(0)); };
-$('#cPrev').onclick = ()=>{ if(cur>=0) prevTrack(); };
-$('#cNext').onclick = ()=>{ if(cur>=0 && cur<tracks().length-1) nextTrack(); };
+$('#cPrev').onclick = ()=>{ if(cur>=0 && !follow) prevTrack(); };
+$('#cNext').onclick = ()=>{ if(!follow && cur>=0 && cur<tracks().length-1) nextTrack(); };
 $('#cPlay').onclick = ()=>{
-  const t = tracks()[cur]; if(!t) return;
+  const t = tracks()[cur]; if(!t || follow) return;
   if(t.kind==='mashup' && !videoMode){
     if(!mashupAudio) return;
     mashupAudio.paused ? mashupAudio.play().catch(()=>{}) : mashupAudio.pause();
@@ -4803,7 +5035,8 @@ function startSavedPlaylist(id){
   readyThenStart(()=>startClass(0));
 }
 function exitRide(){
-  liveStop();
+  const wasFollowing = !!follow;
+  if(wasFollowing) followStop(); else liveStop();
   if($('#statsDlg').open) $('#statsDlg').close();
   if(document.fullscreenElement) document.exitFullscreen();
   try{ player && player.pauseVideo(); }catch(e){}
@@ -4867,7 +5100,7 @@ $('#qpChips').addEventListener('click',e=>{
   const style = b.dataset.style, goal = QUICK_STYLE_GOALS[style] || 'balanced';
   let o = {style,goal};
   if(style==='interval'){ const [w,r] = (INTERVAL_SHAPES[goal]||INTERVAL_SHAPES.balanced)[0]; o.workSec=w; o.restSec=r; }
-  t.opts = o; t.manual = true; t.qb = 0; rebuild(t);
+  t.opts = o; t.manual = true; t.qb = 0; rebuild(t); rememberTiming(t);
   save(); renderTracks();
   $('#qpDlg').close();
 });
@@ -4926,7 +5159,9 @@ const liveR = n => Math.round(n*100)/100;
 // "get ready" lead-in is its own step, so the phone needs no knowledge of plan offsets).
 function livePlanPayload(){
   const subLabel = s => { if(s.race) return s.cue || 'Race to the finish'; if(s.effect) return ''; return (s.label && s.label!=='Custom') ? s.label : ''; };
+  const open = (store.playlists||[]).find(p=>activeList ? p.tracks===activeList : p.id===store.currentId);
   return {
+    f: 1, name: (open && open.name) || 'Spin class',
     zones: ZONES.map(z=>({n:z.name,c:z.color,i:z.ink})),
     songs: tracks().map(t=>{
       const p = t.plan, dur = Math.round(t.dur||0), segs = [];
@@ -4937,10 +5172,16 @@ function livePlanPayload(){
           const o = {a:liveR(off+s.start), b:liveR(off+s.end), z:s.z, n:nextLabel(s), l:subLabel(s)};
           if(s.race) o.r = 1;
           if(s.effect) o.e = s.effect;
+          if(s.label && s.label!==o.l) o.lb = s.label;
+          if(s.cue) o.q = s.cue;
           segs.push(o);
         });
       } else segs.push({a:0,b:dur,z:0,n:ZONES[0].name,l:''});
-      return {t:t.title, d:dur, w:workoutTypeText(t), s:segs};
+      // everything another device needs to play and draw this song while following along
+      const m = {k:t.kind, id:t.id, bpm:t.bpm, o:(p && +p.off) || 0, wn:(p && (styleLabel(t.opts) || STYLES[p.style])) || ''};
+      if(t.kind==='mashup'){ m.cid = t.catalogId; m.au = t.audioLink; if(t.videoId) m.vid = t.videoId; m.ch = t.channel; }
+      if(t.thumb && !String(t.thumb).startsWith('data:')) m.th = t.thumb;
+      return {t:t.title, d:dur, w:workoutTypeText(t), s:segs, m};
     })
   };
 }
@@ -4953,7 +5194,7 @@ async function liveRpc(fn, body, keepalive){
 async function liveSend(time, playing){
   const cfg = liveCfg(), now = performance.now();
   const plan = livePlanPayload(), v = liveHash(JSON.stringify(plan));
-  const body = {p_code:cfg.code, p_st:{live:true, cur, pos:+(+time).toFixed(2), playing:!!playing, ended:!!ended, ad:adActive?1:0}};
+  const body = {p_code:cfg.code, p_st:{live:true, sid:liveSid, cur, pos:+(+time).toFixed(2), playing:!!playing, ended:!!ended, ad:adActive?1:0}};
   const withPlan = v !== livePlanV;                   // plan only re-sent when it actually changed
   if(withPlan){ body.p_v = v; body.p_plan = plan; }
   liveLast = {cur, playing:!!playing, ended:!!ended, pos:time, at:now, ad:adActive?1:0};
@@ -4963,7 +5204,7 @@ async function liveSend(time, playing){
   liveBusy = false;
 }
 function liveTick(time, playing){
-  const cfg = liveCfg(); if(!cfg.on || liveBusy) return;
+  const cfg = liveCfg(); if(!cfg.on || liveBusy || follow) return;
   const now = performance.now(); if(now < liveFailUntil) return;
   if(liveCurSeen !== cur){ liveCurSeen = cur; liveCurAt = now; }
   const L = liveLast; let due = !L;
@@ -4981,7 +5222,7 @@ function liveTick(time, playing){
 }
 // Tells the phone "no class running" (shows "waiting for class" instead of a frozen last state).
 async function liveIdle(force, keepalive){
-  const cfg = liveCfg(); if(!cfg.on && !force) return;
+  const cfg = liveCfg(); if((!cfg.on && !force) || follow) return;
   liveLast = null;
   try{ await liveRpc('spin_live_put', {p_code:cfg.code, p_st:{live:false}}, keepalive); liveOkAt = Date.now(); liveErr = ''; }
   catch(e){ liveErr = String((e && e.message) || e); }
@@ -5000,6 +5241,11 @@ function teachCardRender(){
 }
 let readyGo = null;
 function readyThenStart(go){
+  // Someone else's class is live right now: offer to join it before starting another.
+  if(liveFound && performance.now()-liveFoundAt < 15000){ openJoin(liveFound, go); return; }
+  startOwn(go);
+}
+function startOwn(go){
   const cfg = liveCfg();
   if(!cfg.on || cfg.ask===false){ go(); return; }
   readyGo = go;
@@ -5055,9 +5301,193 @@ $('#teachNew').onclick = ()=>{
   const cfg = liveCfg(); cfg.code = liveRandCode(); liveSaveCfg(); liveLast = null; livePlanV = null;
   teachRender(); if(cfg.on && $('#ride').hidden) liveIdle();
 };
-window.addEventListener('pagehide', ()=>{ if(!$('#ride').hidden) liveStop(); });
+window.addEventListener('pagehide', ()=>{ if(!$('#ride').hidden && !follow) liveStop(); });
 teachCardRender();
-setTimeout(()=>{ if(liveCfg().on && $('#ride').hidden) liveIdle(); }, 1200);
+setTimeout(async ()=>{
+  if(!liveCfg().on || !$('#ride').hidden) return;
+  // Another tab of this browser may be running the class under the same code — don't blank it.
+  try{ const j = await rpcJson('spin_live_get',{p_code:liveCfg().code, p_have:null}); if(j && j.st && j.st.live && j.age<20) return; }catch(e){}
+  if($('#ride').hidden) liveIdle();
+}, 1200);
+
+// ---------- join a class that's live on another device ----------
+// Ian (2026-11-28): "if a class is currently going, other devices should be able to sync... a pop up
+// that says a class is already live, do you want to join?" The screen running the class already
+// publishes its songs, colors and clock (the Teacher view relay). spin_live_list finds a running
+// class and hands back a read-only watch id; a follower polls spin_live_watch with it. A follower
+// never writes anything, so it cannot pause, skip or end the live class.
+async function rpcJson(fn, body){
+  const ctl = new AbortController(), to = setTimeout(()=>ctl.abort(),4500);
+  try{
+    const r = await fetch(LIVE_RPC+fn, {method:'POST', cache:'no-store', signal:ctl.signal,
+      headers:{'Content-Type':'application/json', apikey:MASHUP_SUPABASE_ANON_KEY, Authorization:'Bearer '+MASHUP_SUPABASE_ANON_KEY},
+      body:JSON.stringify(body)});
+    if(!r.ok) throw new Error(fn+' '+r.status);
+    return await r.json();
+  } finally { clearTimeout(to); }
+}
+/*FOLLOW_START*/
+// Rebuilds the ride screen's track objects from what the class screen published.
+function followTracks(plan){
+  return (plan.songs||[]).map((s,i)=>{
+    const m = s.m||{}, off = +m.o||0, raw = off>0 ? s.s.slice(1) : s.s;
+    const segs = raw.map(o=>({z:o.z, start:o.a-off, end:o.b-off, label:o.lb!=null?o.lb:(o.l||''), cue:o.q||'', race:!!o.r, effect:o.e||null}));
+    return {uid:'f'+i, kind:m.k||'youtube', id:m.id, title:s.t, dur:+s.d||0, durKnown:true, bpm:m.bpm||120,
+      channel:m.ch||'', thumb:m.th||'', catalogId:m.cid, audioLink:m.au||null, videoId:m.vid||null,
+      opts:{}, wText:s.w||'', wName:m.wn||'', plan:{segs, off, D:segs.length?segs[segs.length-1].end:0, style:''}};
+  });
+}
+// The live class's position right now, from the last report plus the time since it arrived.
+function followEstimate(base, now, dur){
+  if(!base) return 0;
+  const p = base.pos + (base.playing ? (now-base.at)/1000 : 0);
+  return Math.max(0, dur>0 ? Math.min(p,dur) : p);
+}
+/*FOLLOW_END*/
+function followTime(){ const t = follow && follow.list[cur]; return follow ? followEstimate(follow.base, performance.now(), t?t.dur:0) : 0; }
+
+let liveFound = null, liveFoundAt = 0, liveChecking = false, joinInfo = null, joinOwn = null;
+const joinDismissed = new Set();
+const joinKey = c => c.watch+'|'+c.sid;
+function joinSummary(c){ return (c.name||'Spin class')+' · song '+((c.cur|0)+1)+' of '+c.n+(c.title?' · '+c.title:''); }
+function renderLiveBar(){
+  const bar = $('#liveBar'), c = liveFound;
+  bar.hidden = !c || !$('#ride').hidden;
+  if(c){ $('#liveBarTitle').textContent = 'Live now: '+(c.name||'Spin class'); $('#liveBarSub').textContent = 'Song '+((c.cur|0)+1)+' of '+c.n+(c.title?' · '+c.title:''); }
+}
+async function liveCheck(){
+  if(liveChecking || !$('#ride').hidden || document.visibilityState==='hidden') return;
+  liveChecking = true;
+  try{
+    const list = await rpcJson('spin_live_list',{});
+    liveFound = (Array.isArray(list)?list:[]).filter(c=>c.sid && c.sid!==liveSid).sort((a,b)=>a.age-b.age)[0] || null;
+    liveFoundAt = performance.now();
+  }catch(e){
+    // one missed check changes nothing; only forget the class after a long silence
+    if(performance.now()-liveFoundAt > 20000) liveFound = null;
+  }
+  liveChecking = false;
+  renderLiveBar();
+  const d = $('#joinDlg');
+  if(!liveFound){ if(d.open && !joinOwn) d.close(); return; }
+  if($('#ride').hidden && !joinDismissed.has(joinKey(liveFound)) && !document.querySelector('dialog[open]')) openJoin(liveFound);
+}
+// `own` is set when this opened because Start class was pressed while another class is live.
+function openJoin(c, own){
+  joinInfo = c; joinOwn = own||null;
+  $('#joinInfo').textContent = joinSummary(c);
+  $('#joinNo').textContent = own ? 'Start my own class' : 'Not now';
+  const d = $('#joinDlg'); if(!d.open) d.showModal();
+}
+$('#joinYes').onclick = ()=>{ const c = joinInfo; joinOwn = null; $('#joinDlg').close(); activeList = null; if(c) followJoin(c); };
+$('#joinNo').onclick = ()=>{ const own = joinOwn; joinOwn = null; if(joinInfo) joinDismissed.add(joinKey(joinInfo)); $('#joinDlg').close(); if(own){ liveFound = null; renderLiveBar(); startOwn(own); } };
+// Closed with Esc: nothing starts, and it doesn't pop up again for this class (the banner stays).
+$('#joinDlg').addEventListener('close', ()=>{
+  if(joinOwn){ joinOwn = null; activeList = null; activeOrigin = 'build'; }
+  if(joinInfo) joinDismissed.add(joinKey(joinInfo));
+});
+$('#liveBarJoin').onclick = ()=>{ if(liveFound) followJoin(liveFound); };
+
+async function followJoin(c){
+  if(follow || !$('#ride').hidden) return;
+  let j = null;
+  try{ j = await rpcJson('spin_live_watch',{p_watch:c.watch, p_have:null}); }catch(e){}
+  if(follow || !$('#ride').hidden) return;
+  if(!j || !j.plan || !j.st || !j.st.live){ toast('Could not join — that class may have just ended.'); liveCheck(); return; }
+  activeOrigin = $('#library').hidden ? 'build' : 'library';
+  follow = {watch:c.watch, key:joinKey(c), v:j.v, list:followTracks(j.plan), base:null, sound:false, goneAt:0, lastOk:performance.now(), timer:0, fixAt:0};
+  activeList = follow.list;
+  $('#ride').classList.add('following'); $('#liveBar').hidden = true;
+  $('#cSound').textContent = 'Sound off';
+  if(player){ try{ player.mute(); }catch(e){} }
+  showRide();
+  cur = -1; ended = false; zoneTime = {}; statsLastAt = null; statsShown = true; zoneKeyShown = undefined;
+  buildClassProgressBar();
+  followIngest(j, 0);
+  follow.timer = setTimeout(followPoll, 1000);
+}
+function followIngest(j, oneWay){
+  const f = follow, now = performance.now(); if(!f) return;
+  const st = j && j.st;
+  const gone = !st || !st.live || (+j.age||0) > 60;
+  if(gone){ if(!f.goneAt) f.goneAt = now; if(f.base) f.base = {pos:followTime(), at:now, playing:false}; $('#followNote').textContent = 'Waiting for the class screen…'; return; }
+  f.goneAt = 0;
+  let reload = false;
+  if(j.plan){ f.v = j.v; f.list = followTracks(j.plan); activeList = f.list; buildClassProgressBar(); reload = true; }
+  const next = clamp(st.cur|0, 0, f.list.length-1), t = f.list[next]; if(!t) return;
+  const est = (+st.pos||0) + (st.playing ? (+j.age||0)+oneWay : 0);
+  const prev = f.base ? followTime() : null;
+  let pos = est;
+  // same song still playing: ease toward the new report so the seconds don't hiccup
+  if(next===cur && f.base && f.base.playing && st.playing && Math.abs(est-prev)<0.75) pos = prev+(est-prev)*0.4;
+  f.base = {pos, at:now, playing:!!st.playing};
+  ended = !!st.ended;
+  adUI(!!st.ad);
+  $('#followNote').textContent = st.ended ? 'Class finished' : (j.age>15 ? 'Waiting for the class screen…' : (st.playing ? 'Following the live class' : (st.ad ? 'Ad on the class screen' : 'Class paused')));
+  if(next!==cur){ cur = next; goToCurrent(); }
+  else if(reload){
+    // the plan changed under the same song (length corrected, or a different song now sits here)
+    if(f.loadedId!==t.id) goToCurrent(); else { layoutHighway(); buildSongProgressBar(t); setText('wType', workoutTypeText(t)); setText('bpmV', String(cadenceFromBpm(t.bpm))); }
+  }
+  f.loadedId = t.id;
+}
+async function followPoll(){
+  const f = follow; if(!f) return;
+  const t0 = performance.now();
+  try{
+    const j = await rpcJson('spin_live_watch',{p_watch:f.watch, p_have:f.v});
+    if(follow!==f) return;
+    const t1 = performance.now(); f.lastOk = t1;
+    followIngest(j, (t1-t0)/2000);
+  }catch(e){ if(follow!==f) return; $('#followNote').textContent = 'Reconnecting…'; }
+  if(f.goneAt && performance.now()-f.goneAt > 10000){ exitRide(); toast('The live class has ended.'); return; }
+  f.timer = setTimeout(followPoll, 1000);
+}
+// Keeps this screen's own video/audio lined up with the class.
+function followSlave(t, time, playing, now){
+  const f = follow; if(!f || now - f.fixAt < 700) return;
+  f.fixAt = now;
+  try{
+    if(t.kind==='mashup'){
+      const a = mashupAudio; if(!a) return;
+      if(!f.sound || !playing){ if(!a.paused) a.pause(); return; }
+      if(!a.src || a.readyState<1) return;
+      if(Math.abs(a.currentTime-time)>1.5) a.currentTime = time;
+      if(a.paused) a.play().catch(()=>{});
+    } else if(player && ytOK && player.getPlayerState){
+      const data = player.getVideoData ? player.getVideoData() : null;
+      if(data && data.video_id && data.video_id!==t.id) return;      // still switching songs
+      if(player.getAdState && player.getAdState()===1) return;
+      const st = player.getPlayerState();
+      if(!playing){ if(st===1) player.pauseVideo(); return; }
+      if(st===0){ if(time < t.dur-4){ player.seekTo(time,true); player.playVideo(); } return; }
+      if(st!==1 && st!==3) player.playVideo();
+      else if(st===1 && Math.abs(player.getCurrentTime()-time)>1.5 && now-(f.seekAt||0)>4000){ f.seekAt = now; player.seekTo(time,true); }
+    }
+  }catch(e){}
+}
+function followStop(){
+  const f = follow; if(!f) return;
+  clearTimeout(f.timer); joinDismissed.add(f.key);
+  adUI(false);
+  follow = null; cur = -1;
+  if(player){ try{ player.stopVideo(); player.unMute(); }catch(e){} }
+  $('#ride').classList.remove('following');
+  setTimeout(liveCheck, 300);
+}
+$('#cLeave').onclick = exitRide;
+$('#cSound').onclick = ()=>{
+  if(!follow) return;
+  follow.sound = !follow.sound; follow.fixAt = 0;
+  $('#cSound').textContent = follow.sound ? 'Sound on' : 'Sound off';
+  const t = tracks()[cur]; if(!t) return;
+  if(t.kind==='mashup'){ if(follow.sound) playMashupAudio(t); else if(mashupAudio) mashupAudio.pause(); }
+  else if(player){ try{ follow.sound ? player.unMute() : player.mute(); }catch(e){} }
+};
+setTimeout(liveCheck, 900);
+setInterval(liveCheck, 6000);
+window.addEventListener('focus', liveCheck);
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') liveCheck(); });
 
 // ---------- init ----------
 $('#brandbar').innerHTML = $('#brandbar2').innerHTML = ZONES.map(z=>`<i style="background:${z.color}"></i>`).join('');
@@ -5070,6 +5500,7 @@ $('#timerMode').textContent = store.countUp?'Counting up':'Counting down';
 store.tracks.forEach(t=>{ if(!t.plan || !t.opts){ if(!t.opts) t.opts = quickPick(t,'balanced',0); rebuild(t); } });
 autoPlanClass(store.tracks); save();   // persist the arc so what's shown is what's stored
 if(store.currentId){ const p = store.playlists.find(x=>x.id===store.currentId); if(p) $('#plName').value = p.name; }
+timingHarvest(timingLib(), store);
 showLibrary();
 renderTracks();
 loadYT();

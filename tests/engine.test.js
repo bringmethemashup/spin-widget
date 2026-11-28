@@ -456,6 +456,45 @@ check('ad detection: without an ad API, only a playing player with a very differ
   ok(adApi({state:1, adState:null, hasAdApi:false, dur:15, expected:0}) === false, 'no expected length to compare to');
 });
 
+// ---------- saved timings (synced library) and following a live class ----------
+const block = name => {
+  const a = html.indexOf('/*'+name+'_START*/'), b = html.indexOf('/*'+name+'_END*/');
+  if(a < 0 || b <= a) throw new Error('Could not find the '+name+' block in index.html.');
+  return html.slice(a, b);
+};
+const tim = vm.runInNewContext(block('TIMING') + ';({timingBeats, timingMerge, timingHarvest})', {});
+const entry = (style, at, explicit) => ({id:'a', opts:{style}, timedAt:at, explicit:!!explicit, offsetManual:false});
+check('saved timings: a deliberate save beats anything merely picked up from a playlist', () => {
+  ok(tim.timingBeats(entry('hiit',1,true), entry('custom',999,false)) === true);
+  ok(tim.timingBeats(entry('custom',999,false), entry('hiit',1,true)) === false);
+});
+check('saved timings: between picked-up copies a hand-drawn bar wins, otherwise the newest', () => {
+  ok(tim.timingBeats(entry('custom',1), entry('hiit',999)) === true);
+  ok(tim.timingBeats(entry('hiit',5), entry('hiit',4)) === true);
+  ok(tim.timingBeats(entry('hiit',4,true), entry('hiit',5,true)) === false);
+});
+check('saved timings: collects hand-set songs from playlists and old presets, not auto-planned ones', () => {
+  const lib = {};
+  tim.timingHarvest(lib, {currentId:null, tracks:[], playlists:[{id:'p', updatedAt:10, tracks:[
+      {id:'hand', manual:true, opts:{style:'custom', customSegs:[{z:1,dur:60}]}, dur:60},
+      {id:'auto', manual:false, opts:{style:'hiit'}}]}],
+    timingPresets:[{id:'oldsong', name:'Old', frac:[{z:2,frac:1}]}]});
+  ok(Object.keys(lib).sort().join() === 'hand,oldsong', Object.keys(lib).join());
+  ok(lib.oldsong.opts.customSegs[0].dur === 210);
+});
+const fol = vm.runInNewContext(block('FOLLOW') + ';({followTracks, followEstimate})', {});
+check('following a class: step times convert back to the song plan, intro included', () => {
+  const [t] = fol.followTracks({songs:[{t:'S', d:100, w:'Climb', m:{k:'youtube', id:'x', o:20},
+    s:[{a:0,b:20,z:0},{a:20,b:60,z:2},{a:60,b:100,z:4,e:'fire'}]}]});
+  ok(t.plan.off === 20 && t.plan.segs.length === 2);
+  ok(t.plan.segs[0].start === 0 && t.plan.segs[0].end === 40 && t.plan.segs[1].effect === 'fire');
+});
+check('following a class: the clock runs on while playing, holds while paused, stops at the song end', () => {
+  ok(fol.followEstimate({pos:10, at:1000, playing:true}, 3000, 100) === 12);
+  ok(fol.followEstimate({pos:10, at:1000, playing:false}, 3000, 100) === 10);
+  ok(fol.followEstimate({pos:99, at:0, playing:true}, 5000, 100) === 100);
+});
+
 // ---------- report ----------
 if(failures.length){
   console.error('\n  ' + failures.length + ' failing, ' + passed + ' passing\n');
