@@ -1324,6 +1324,17 @@ function buildCustomPlan(o){
   });
   return {segs, D:acc, off:0, unit:unitSec(60), style:'custom', goal:o.goal||'balanced', N:segs.length};
 }
+// Stretch/shrink a hand-timed bar so it adds up to the song's real length, keeping every change
+// at the same proportional point. Mashup lengths start as a 3:30 placeholder until the real audio
+// file reports its own length, so a bar timed against the placeholder has to be fitted to it.
+function rescaleSegs(segs, total){
+  const was = segs.reduce((a,s)=>a+(+s.dur||0),0) || 1;
+  if(!(total>0) || Math.abs(total-was)<=1) return segs;
+  const out = segs.map(s=>Object.assign({},s,{dur:Math.max(5,Math.round((+s.dur||0)/was*total))}));
+  const drift = total - out.reduce((a,s)=>a+s.dur,0), last = out[out.length-1];
+  last.dur = Math.max(5, last.dur+drift);
+  return out;
+}
 function buildPlan(t,o){
   o = o || {};
   if(o.style==='custom' && Array.isArray(o.customSegs) && o.customSegs.length) return buildCustomPlan(o);
@@ -3983,7 +3994,7 @@ function teardownFMedia(){
   if(fYtPlayer){ try{ fYtPlayer.destroy(); }catch(e){} fYtPlayer = null; }
   $('#fYt').innerHTML = '';
   $('#fMediaBox').hidden = true;
-  const a = $('#fAudioPlayer'); try{ a.pause(); }catch(e){} a.removeAttribute('src'); try{ a.load(); }catch(e){}
+  const a = $('#fAudioPlayer'); a.onloadedmetadata = null; try{ a.pause(); }catch(e){} a.removeAttribute('src'); try{ a.load(); }catch(e){}
   a.hidden = true;
   $('#fAutoDetect').hidden = true;
   $('#fMediaNote').textContent = '';
@@ -4014,6 +4025,18 @@ async function setupFMedia(t){
     $('#fMediaNote').textContent = 'Play it and use "Add boundary here," or try auto-detect for a starting guess.';
     fMediaActive = true;
     fPlayheadIv = setInterval(()=>{ updatePlayhead(a.currentTime||0); },200);
+    // The song's real length comes from the audio file itself (what actually plays in class), never
+    // from the 3:30 placeholder or the YouTube video, whose intro/outro can differ.
+    a.onloadedmetadata = ()=>{
+      const real = Math.round(a.duration);
+      if(!dT || dT.uid!==t.uid || !(real>0) || !isFinite(a.duration)) return;
+      const typed = parseDur($('#fDur').value) || dT.dur;
+      if(Math.abs(typed-real)<=1) return;
+      if(customSegs.length) customSegs = rescaleSegs(customSegs, real);
+      $('#fDur').value = fmt(real); dT.dur = real; dT.durKnown = true;
+      syncDialog();
+      toast('Timing fitted to the song’s real length ('+fmt(real)+').');
+    };
     try{ a.src = await resolvePcloudUrl(t.audioLink); }
     catch(e){ $('#fMediaNote').textContent = "Couldn't load the audio preview."; }
   } else {
@@ -4157,7 +4180,9 @@ function ensureMashupAudio(){
   mashupAudio.addEventListener('loadedmetadata', ()=>{
     const t = tracks()[cur];
     if(!follow && t && t.kind==='mashup' && mashupAudio.duration>0 && Math.abs(mashupAudio.duration-t.dur)>1.5){
-      t.dur = Math.round(mashupAudio.duration); t.durKnown = true; rebuild(t); save(); layoutHighway(); buildClassProgressBar(); buildSongProgressBar(t);
+      t.dur = Math.round(mashupAudio.duration); t.durKnown = true;
+      if(t.opts && t.opts.style==='custom' && Array.isArray(t.opts.customSegs) && t.opts.customSegs.length) t.opts.customSegs = rescaleSegs(t.opts.customSegs, t.dur);
+      rebuild(t); save(); layoutHighway(); buildClassProgressBar(); buildSongProgressBar(t);
     }
   });
   mashupAudio.addEventListener('ended', ()=>{ if(!videoMode && !follow) nextTrack(); });
