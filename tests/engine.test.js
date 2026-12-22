@@ -462,7 +462,7 @@ const block = name => {
   if(a < 0 || b <= a) throw new Error('Could not find the '+name+' block in index.html.');
   return html.slice(a, b);
 };
-const tim = vm.runInNewContext(block('TIMING') + ';({timingBeats, timingMerge, timingHarvest})', {});
+const tim = vm.runInNewContext(block('TIMING') + ';({timingBeats, timingMerge, timingHarvest, timingPurge})', {});
 const entry = (style, at, explicit) => ({id:'a', opts:{style}, timedAt:at, explicit:!!explicit, offsetManual:false});
 check('saved timings: a deliberate save beats anything merely picked up from a playlist', () => {
   ok(tim.timingBeats(entry('hiit',1,true), entry('custom',999,false)) === true);
@@ -481,6 +481,14 @@ check('saved timings: collects hand-set songs from playlists and old presets, no
     timingPresets:[{id:'oldsong', name:'Old', frac:[{z:2,frac:1}]}]});
   ok(Object.keys(lib).sort().join() === 'hand,oldsong', Object.keys(lib).join());
   ok(lib.oldsong.opts.customSegs[0].dur === 210);
+});
+check('saved timings: a One-tap plan style is never saved, and old ones are cleared out', () => {
+  const lib = {old:{id:'old', opts:{style:'climb'}, explicit:false}, kept:{id:'kept', opts:{style:'climb'}, explicit:true}};
+  tim.timingPurge(lib);
+  tim.timingHarvest(lib, {currentId:null, playlists:[], tracks:[
+    {id:'onetap', manual:true, opts:{style:'pyramid'}}, {id:'picked', manual:true, timedAt:5, opts:{style:'race'}},
+    {id:'color', manual:true, opts:{style:'climb', colorOverrides:{1:3}}}]});
+  ok(Object.keys(lib).sort().join() === 'color,kept,picked', Object.keys(lib).join());
 });
 const fol = vm.runInNewContext(block('FOLLOW') + ';({followTracks, followEstimate})', {});
 check('following a class: step times convert back to the song plan, intro included', () => {

@@ -1701,6 +1701,14 @@ function timingBeats(a,b){
   if(!a.explicit && timingCustom(a)!==timingCustom(b)) return timingCustom(a);
   return (a.timedAt||0) > (b.timedAt||0);
 }
+// Ian (2026-12-22): only songs he adjusted belong here. One-tap plan pins a song (t.manual) without
+// anyone setting its timing, so a pinned preset style alone doesn't count: it takes a deliberate
+// save, a hand-drawn bar, or hand-picked block colors.
+function timingAdjusted(e){
+  const o = e && e.opts; if(!o) return false;
+  return !!e.explicit || (o.style==='custom' && (o.customSegs||[]).length>0) || Object.keys(o.colorOverrides||{}).length>0;
+}
+function timingPurge(lib){ Object.keys(lib).forEach(id=>{ if(!timingAdjusted(lib[id])) delete lib[id]; }); }
 function timingShape(e){ return JSON.stringify([e.opts, e.offsetManual?e.offset:null]); }
 function timingSnapshot(t, timedAt, explicit){
   const e = {id:t.id, kind:t.kind||'youtube', title:t.title, channel:t.channel||'', thumb:t.thumb||'',
@@ -1715,6 +1723,7 @@ function timingSnapshot(t, timedAt, explicit){
 }
 // Puts a copy into the library if it should replace what's there. Returns true when it did.
 function timingMerge(lib, e){
+  if(!timingAdjusted(e)) return false;
   const cur = lib[e.id];
   if(!timingBeats(e,cur)) return false;
   if(cur && !e.explicit && timingShape(cur)===timingShape(e)) return false;
@@ -1765,7 +1774,8 @@ async function syncTimings(){
   try{
     const lib = timingLib(), cloud = new Map();
     for(const row of await fetchTimings()){ if(row.data && row.data.id) cloud.set(row.data.id,row.data); }
-    cloud.forEach((c,id)=>{ if(!lib[id] || !timingBeats(lib[id],c)) lib[id] = c; });
+    timingPurge(lib);
+    cloud.forEach((c,id)=>{ if(!timingAdjusted(c)) return; if(!lib[id] || !timingBeats(lib[id],c)) lib[id] = c; });
     timingHarvest(lib, store);
     const up = Object.values(lib).filter(e=>{ const c = cloud.get(e.id); return !c || timingBeats(e,c); });
     persistQuiet(); renderSaved();
@@ -3711,6 +3721,14 @@ function stepWR(which,dir){
   wrTouched = true;
   if(dT) syncDialog(); else syncWR();
 }
+// What the dialog currently says, for telling a real adjustment from open-then-Apply.
+let dlgBase = '';
+function dlgSig(){
+  const {temp,o} = dialogState(), style = $('#fStyle').value;
+  return JSON.stringify([style, o.goal, $('#fTT').value, wrTouched?[o.workSec,o.restSec]:null,
+    style==='custom'?customSegs.map(x=>[x.z,x.dur,x.effect||null]):null, style==='custom'?null:fsColorOverrides,
+    temp.bpm, temp.offset, temp.offsetManual, temp.dur]);
+}
 function dialogState(){
   const style = $('#fStyle').value, goal = $('#fGoal').value;
   const temp = {...dT, bpm:clamp(+$('#fBpm').value||dT.bpm,60,200), offset: dT.offsetManual ? clamp(+$('#fOff').value||0,0,240) : 0, offsetManual:!!dT.offsetManual, dur:parseDur($('#fDur').value)||dT.dur};
@@ -4032,9 +4050,11 @@ async function setupFMedia(t){
       if(!dT || dT.uid!==t.uid || !(real>0) || !isFinite(a.duration)) return;
       const typed = parseDur($('#fDur').value) || dT.dur;
       if(Math.abs(typed-real)<=1) return;
+      const untouched = dlgSig()===dlgBase;
       if(customSegs.length) customSegs = rescaleSegs(customSegs, real);
       $('#fDur').value = fmt(real); dT.dur = real; dT.durKnown = true;
       syncDialog();
+      if(untouched) dlgBase = dlgSig();   // fitting the length isn't an adjustment
       toast('Timing fitted to the song’s real length ('+fmt(real)+').');
     };
     try{ a.src = await resolvePcloudUrl(t.audioLink); }
@@ -4133,6 +4153,7 @@ function openDialog(t){
   $('#fOff').value = Math.round((t.plan && t.plan.off) || t.offset || 0);
   refreshTimingPresetList();
   syncDialog(); dlg.showModal();
+  dlgBase = dlgSig();
   setupFMedia(t);
 }
 ['fBpm','fDur','fOff'].forEach(id=>{
@@ -4159,6 +4180,10 @@ $('#fTap').onclick = ()=>{
 };
 $('#fCancel').onclick = ()=>{ dlg.close(); dT = null; };
 $('#fApply').onclick = ()=>{
+  if(dlgSig()===dlgBase){   // nothing was adjusted, so nothing to save
+    rebuild(dT); dlg.close(); dT = null; save(); renderTracks();
+    toast('No changes made, so no timing was saved.'); return;
+  }
   const {temp,o} = dialogState();
   if(+$('#fBpm').value !== dT.bpm) dT.bpmSrc = 'manual';
   if(!wrTouched){ delete o.workSec; delete o.restSec; }
@@ -5525,7 +5550,7 @@ $('#timerMode').textContent = store.countUp?'Counting up':'Counting down';
 store.tracks.forEach(t=>{ if(!t.plan || !t.opts){ if(!t.opts) t.opts = quickPick(t,'balanced',0); rebuild(t); } });
 autoPlanClass(store.tracks); save();   // persist the arc so what's shown is what's stored
 if(store.currentId){ const p = store.playlists.find(x=>x.id===store.currentId); if(p) $('#plName').value = p.name; }
-timingHarvest(timingLib(), store);
+timingPurge(timingLib()); timingHarvest(timingLib(), store);
 showLibrary();
 renderTracks();
 loadYT();
